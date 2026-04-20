@@ -1,3 +1,2 @@
-requests
-beautifulsoup4
-lxml
+# The app uses only the Python standard library. This file stays because some hosts look for it.
+# To run the tests: pip install pytest

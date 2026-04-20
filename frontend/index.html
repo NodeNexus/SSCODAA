@@ -1,229 +1,94 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <meta name="description" content="Smart Shopping Cart Optimizer — Compare prices across Amazon, Flipkart, Meesho & more using DAA algorithms."/>
-  <title>SSCO — Smart Shopping Cart Optimizer</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>"/>
-  <link rel="stylesheet" href="/css/style.css"/>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Shopping Cart Optimizer</title>
+  <meta name="description" content="Put in what each shop charges and find the cheapest way to split the order, delivery fees included.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffd400' d='M2 6h28v20H2z'/%3E%3Cpath d='M8 11h16v2.5H8zM8 16h10v5H8z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=DM+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="app.css">
 </head>
 <body>
+  <header class="wrap top">
+    <h1>One basket, five shops, the lowest bill</h1>
+    <p>Put in what each shop charges. This works out where to buy each item so that the whole order costs the least, delivery fees included.</p>
+  </header>
 
-<div id="navbar"></div>
+  <main class="wrap">
+    <section aria-labelledby="basket-title">
+      <div class="bar">
+        <h2 id="basket-title">The basket</h2>
+        <div class="buttons">
+          <button type="button" id="add">Add an item</button>
+          <button type="button" id="sample">Load the sample</button>
+          <button type="button" id="clear">Empty the basket</button>
+        </div>
+      </div>
+      <div class="scroll" tabindex="0" role="region" aria-labelledby="basket-title">
+        <table>
+          <thead id="shops"></thead>
+          <tbody id="items"></tbody>
+        </table>
+      </div>
+      <p class="note" id="note">Leave a price empty if the shop does not sell the item. The sample prices and fees are made up: type in the ones you see.</p>
+    </section>
 
-<!-- ── Hero ──────────────────────────────────────── -->
-<section class="hero">
-  <div style="margin-bottom:1.1rem">
-    <span class="chip" style="font-size:.75rem;font-weight:700;letter-spacing:.07em">
-      🎓 DAA PROJECT · MERGE SORT · GREEDY · DP · GRAPH
-    </span>
-  </div>
+    <p class="problem" id="problem" role="alert" hidden></p>
 
-  <h1 class="hero-title">
-    Smart Shopping<br><span>Cart Optimizer</span>
-  </h1>
+    <div id="result" hidden>
+      <section class="verdict" aria-live="polite">
+        <div class="tag"><span>Cheapest split</span><strong id="total"></strong></div>
+        <ul id="savings"></ul>
+      </section>
 
-  <p class="hero-sub">
-    Compare prices across <strong>Amazon, Flipkart, Meesho, Snapdeal &amp; Myntra</strong>.
-    Optimize your cart using <strong>real DAA algorithms</strong> —
-    Merge Sort, Greedy, TSP via DP, and Kruskal's MST.
-  </p>
+      <section aria-labelledby="orders-title">
+        <h2 id="orders-title">What to order where</h2>
+        <div class="receipts" id="receipts"></div>
+      </section>
 
-  <form class="search-bar" onsubmit="doSearch(event)">
-    <div class="search-wrap">
-      <span style="margin-right:.5rem;color:var(--text-3)">🔍</span>
-      <input id="hero-search" type="text" placeholder='Search: "iPhone", "Headphones", "Laptop"...'/>
+      <section aria-labelledby="budget-title" class="budget">
+        <div>
+          <h2 id="budget-title">Not enough money for everything?</h2>
+          <p>Give each item a score from 1 (nice to have) to 5 (needed) in the basket, and set a limit. Prices here leave out delivery.</p>
+          <label for="budget">Most you can spend</label>
+          <div class="money"><span>₹</span><input id="budget" type="number" min="1" step="1" inputmode="numeric" placeholder="1500"></div>
+        </div>
+        <div id="budget-result"></div>
+      </section>
+
+      <section aria-labelledby="how-title">
+        <h2 id="how-title">How it was worked out</h2>
+        <div class="how">
+          <article>
+            <h3>Branch and bound</h3>
+            <p id="how-split"></p>
+            <div class="meter" id="meter" aria-hidden="true"><i></i></div>
+          </article>
+          <article>
+            <h3>Merge sort</h3>
+            <p id="how-sort"></p>
+            <ol id="ranking"></ol>
+          </article>
+          <article class="wide">
+            <h3>Two routes between the warehouses</h3>
+            <div class="routes">
+              <figure>
+                <svg id="map" viewBox="0 0 320 320" role="img" aria-label="Map of the warehouses with the round trip and the cheapest network"></svg>
+              </figure>
+              <div>
+                <p id="how-trip"></p>
+                <p id="how-network"></p>
+                <ol class="edges" id="edges"></ol>
+                <p class="note">The cities are examples, and the distances are straight lines.</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
     </div>
-    <button type="submit" class="btn btn-primary" style="padding:.85rem 1.6rem;white-space:nowrap">
-      Search →
-    </button>
-  </form>
-
-  <div style="display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center">
-    <button class="chip" onclick="goCat('Smartphones')">📱 Smartphones</button>
-    <button class="chip" onclick="goCat('Laptops')">💻 Laptops</button>
-    <button class="chip" onclick="goCat('Audio')">🎧 Audio</button>
-    <button class="chip" onclick="goCat('TVs')">📺 TVs</button>
-    <button class="chip" onclick="goCat('Cameras')">📷 Cameras</button>
-    <button class="chip" onclick="goCat('Wearables')">⌚ Wearables</button>
-  </div>
-</section>
-
-<!-- ── Stats ───────────────────────────────────────── -->
-<section class="page" style="padding-top:2rem">
-  <div class="grid-2" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
-    <div class="card" style="padding:1.5rem;text-align:center">
-      <div style="font-size:1.6rem;margin-bottom:.4rem">📦</div>
-      <div class="stat-num">12+</div>
-      <div style="color:var(--text-3);font-size:.83rem;margin-top:.2rem">Products</div>
-    </div>
-    <div class="card" style="padding:1.5rem;text-align:center">
-      <div style="font-size:1.6rem;margin-bottom:.4rem">🏪</div>
-      <div class="stat-num">5</div>
-      <div style="color:var(--text-3);font-size:.83rem;margin-top:.2rem">Platforms</div>
-    </div>
-    <div class="card" style="padding:1.5rem;text-align:center">
-      <div style="font-size:1.6rem;margin-bottom:.4rem">🧠</div>
-      <div class="stat-num">4</div>
-      <div style="color:var(--text-3);font-size:.83rem;margin-top:.2rem">DAA Algorithms</div>
-    </div>
-    <div class="card" style="padding:1.5rem;text-align:center">
-      <div style="font-size:1.6rem;margin-bottom:.4rem">💰</div>
-      <div class="stat-num">₹∞</div>
-      <div style="color:var(--text-3);font-size:.83rem;margin-top:.2rem">Potential Savings</div>
-    </div>
-  </div>
-</section>
-
-<!-- ── Algorithm Feature Cards ────────────────────── -->
-<section class="page">
-  <div class="section-header">
-    <div>
-      <h2 class="section-title">DAA Algorithms Powering This App</h2>
-      <p class="section-sub">Every feature is backed by a real algorithm. See them in action on the Cart page.</p>
-  </div>
-  <div class="grid-2">
-    <div class="card" style="padding:1.5rem">
-      <div class="algo-tag algo-dc" style="margin-bottom:.75rem">Divide &amp; Conquer</div>
-      <h3 style="font-family:'Space Grotesk',sans-serif;font-size:1rem;font-weight:700;color:var(--text);margin-bottom:.4rem">
-        Merge Sort
-      </h3>
-      <p style="color:var(--text-2);font-size:.855rem;line-height:1.65;margin-bottom:.85rem">
-        Products sorted in O(n log n) using a manual Merge Sort implementation — no built-in sort() used for product ordering.
-      </p>
-      <code style="color:var(--accent);background:var(--accent-lt);padding:.15rem .55rem;border-radius:5px;font-size:.78rem">⏱ O(n log n)</code>
-    </div>
-    <div class="card" style="padding:1.5rem">
-      <div class="algo-tag algo-g" style="margin-bottom:.75rem">Greedy Algorithm</div>
-      <h3 style="font-family:'Space Grotesk',sans-serif;font-size:1rem;font-weight:700;color:var(--text);margin-bottom:.4rem">
-        Greedy + Fractional Knapsack
-      </h3>
-      <p style="color:var(--text-2);font-size:.855rem;line-height:1.65;margin-bottom:.85rem">
-        Cheapest platform selection per item (O(n×P)) and Fractional Knapsack for budget-constrained optimization.
-      </p>
-      <code style="color:var(--green);background:#f0fdf4;padding:.15rem .55rem;border-radius:5px;font-size:.78rem">⏱ O(n × P)</code>
-    </div>
-    <div class="card" style="padding:1.5rem">
-      <div class="algo-tag algo-dp" style="margin-bottom:.75rem">Dynamic Programming</div>
-      <h3 style="font-family:'Space Grotesk',sans-serif;font-size:1rem;font-weight:700;color:var(--text);margin-bottom:.4rem">
-        TSP — Held-Karp Algorithm
-      </h3>
-      <p style="color:var(--text-2);font-size:.855rem;line-height:1.65;margin-bottom:.85rem">
-        Bitmask DP finds the optimal platform visit order to minimize logistics overhead when ordering from multiple platforms.
-      </p>
-      <code style="color:#9f1239;background:#fff1f2;padding:.15rem .55rem;border-radius:5px;font-size:.78rem">⏱ O(2ⁿ × n²)</code>
-    </div>
-    <div class="card" style="padding:1.5rem">
-      <div class="algo-tag algo-graph" style="margin-bottom:.75rem">Graph Algorithm</div>
-      <h3 style="font-family:'Space Grotesk',sans-serif;font-size:1rem;font-weight:700;color:var(--text);margin-bottom:.4rem">
-        Kruskal's MST + Union-Find
-      </h3>
-      <p style="color:var(--text-2);font-size:.855rem;line-height:1.65;margin-bottom:.85rem">
-        Finds the minimum cost delivery network connecting all platforms using Union-Find with path compression + union by rank.
-      </p>
-      <code style="color:#92400e;background:#fffbeb;padding:.15rem .55rem;border-radius:5px;font-size:.78rem">⏱ O(E log E)</code>
-    </div>
-  </div>
-</section>
-
-<!-- ── Price History Chart (SVG) ──────────────────── -->
-<section class="page">
-  <div class="card" style="padding:1.75rem">
-    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:1.1rem;font-weight:700;color:var(--text);margin-bottom:.25rem">
-      Price History — Samsung Galaxy S23 Ultra
-    </h2>
-    <p style="color:var(--text-3);font-size:.8rem;margin-bottom:1.25rem">8-week historical price tracking across platforms</p>
-    <div id="price-chart" style="width:100%;overflow:hidden"></div>
-    <div style="display:flex;gap:1.25rem;margin-top:.75rem;flex-wrap:wrap">
-      <span style="font-size:.78rem;color:var(--text-2)"><span style="color:#FF9900">●</span> Amazon</span>
-      <span style="font-size:.78rem;color:var(--text-2)"><span style="color:#2874F0">●</span> Flipkart</span>
-      <span style="font-size:.78rem;color:var(--text-2)"><span style="color:#f43f5e">●</span> Meesho</span>
-    </div>
-  </div>
-</section>
-
-<!-- ── CTA ────────────────────────────────────────── -->
-<section style="text-align:center;padding:3.5rem 1.5rem;border-top:1px solid var(--border);background:var(--surface)">
-  <h2 style="font-family:'Space Grotesk',sans-serif;font-size:1.6rem;font-weight:700;color:var(--text);margin-bottom:.75rem">
-    Ready to optimize your shopping?
-  </h2>
-  <p style="color:var(--text-2);margin-bottom:1.75rem;font-size:.9rem">
-    Browse products, add to cart, and let DAA algorithms find the best deal.
-  </p>
-    <a href="/products" class="btn btn-primary" style="padding:.75rem 1.75rem">Browse Products →</a>
-  </div>
-</section>
-
-<footer>
-  <p>Smart Shopping Cart Optimizer — DAA Project</p>
-  <p style="margin-top:.25rem">Merge Sort · Greedy · Fractional Knapsack · TSP (Held-Karp DP) · Kruskal's MST</p>
-</footer>
-
-<script src="/js/state.js?v=2"></script>
-<script>
-  renderNavbar('home');
-
-  function doSearch(e) {
-    e.preventDefault();
-    const q = document.getElementById('hero-search').value.trim();
-    window.location.href = q ? `/products?search=${encodeURIComponent(q)}` : '/products';
-  }
-  function goCat(cat) {
-    window.location.href = `/products?category=${encodeURIComponent(cat)}`;
-  }
-
-  function drawChart() {
-    const data = {
-      weeks:    ['W1','W2','W3','W4','W5','W6','W7','W8'],
-      amazon:   [125999,122999,119999,121999,118999,115999,117999,119999],
-      flipkart: [122999,120999,119999,119999,118499,116999,117499,119999],
-      meesho:   [119999,118999,117999,116999,115999,114999,115499,115999]
-    };
-
-    const W = document.getElementById('price-chart').clientWidth || 700;
-    const H = 200, PAD = 50;
-    const allVals = [...data.amazon,...data.flipkart,...data.meesho];
-    const minV = Math.min(...allVals) - 2000;
-    const maxV = Math.max(...allVals);
-    const toX  = i => PAD + i * (W - PAD*2) / (data.weeks.length - 1);
-    const toY  = v => H - PAD/2 - ((v - minV) / (maxV - minV)) * (H - PAD);
-
-    const series = [
-      { key:'amazon',   color:'#FF9900' },
-      { key:'flipkart', color:'#2874F0' },
-      { key:'meesho',   color:'#f43f5e' }
-    ];
-
-    let gridLines='', weekLabels='', priceLabels='', lines='';
-
-    for(let i=0;i<5;i++){
-      const y = PAD/2 + i*(H-PAD)/(4);
-      const val = maxV - i*(maxV-minV)/4;
-      gridLines += `<line x1="${PAD}" y1="${y}" x2="${W-10}" y2="${y}" stroke="#e2e8f0" stroke-width="1"/>`;
-      priceLabels += `<text x="${PAD-5}" y="${y+4}" text-anchor="end" fill="#94a3b8" font-size="10">₹${(val/1000).toFixed(0)}K</text>`;
-    }
-
-    data.weeks.forEach((w,i) => {
-      weekLabels += `<text x="${toX(i)}" y="${H-4}" text-anchor="middle" fill="#94a3b8" font-size="11">${w}</text>`;
-    });
-
-    series.forEach(({ key, color }) => {
-      const pts = data[key].map((v,i) => `${toX(i)},${toY(v)}`).join(' ');
-      lines += `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
-      data[key].forEach((v,i) => {
-        lines += `<circle cx="${toX(i)}" cy="${toY(v)}" r="3.5" fill="${color}" stroke="#fff" stroke-width="1.5"/>`;
-      });
-    });
-
-    document.getElementById('price-chart').innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${H}px">
-        ${gridLines}${weekLabels}${priceLabels}${lines}
-      </svg>`;
-  }
-
-  window.addEventListener('load', drawChart);
-  window.addEventListener('resize', drawChart);
-</script>
+  </main>
+  <script src="app.js"></script>
 </body>
 </html>

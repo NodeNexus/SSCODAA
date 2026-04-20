@@ -1,442 +1,165 @@
-import sys
-import os
+"""Smart Shopping Cart Optimizer: serves the page and one API. Needs only Python's standard library.
+
+    python backend/server.py        then open http://127.0.0.1:5000
+"""
+
 import json
+import os
 import re
-from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs, unquote
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-# ── Path setup ─────────────────────────────────────────────────────
-BASE_DIR     = os.path.dirname(os.path.abspath(__file__))
-FRONTEND_DIR = os.path.join(BASE_DIR, "..", "frontend")
+from algorithms.knapsack import fractional_items, whole_items
+from algorithms.merge_sort import merge_sort
+from algorithms.routes import cheapest_network, distance_table, shortest_round_trip
+from algorithms.split import MAX_ITEMS, bill, exact_split, greedy_split, single_shop
+from sample import BASKET, SHOPS
 
-sys.path.insert(0, BASE_DIR)
-
-from data.products import PRODUCTS, PLATFORM_META
-from algorithms.merge_sort import (
-    merge_sort, best_price_key, platform_price_key,
-    rating_key, review_count_key, relevance_key
-)
-from algorithms.greedy  import greedy_cheapest_platform, fractional_knapsack
-from algorithms.tsp     import optimize_platform_order
-from algorithms.mst     import kruskal_mst
-from live_scraper import search_live_products
-
-# In-memory session cache to bridge dynamic internet searches with cart logic
-LIVE_CACHE = {p["id"]: p for p in PRODUCTS}
-SCRAPE_CACHE = {}        # { query: (timestamp, [products]) }
-CACHE_TTL    = 300       # Re-scrape after 5 minutes
-
-def get_cached_or_scrape(q):
-    import time
-    entry = SCRAPE_CACHE.get(q)
-    if entry:
-        ts, res = entry
-        if time.time() - ts < CACHE_TTL:
-            print(f"[Cache] Hit for '{q}' ({int(time.time()-ts)}s old)")
-            return res
-        else:
-            print(f"[Cache] Expired for '{q}' — re-scraping")
-    res = search_live_products(q)
-    if res:
-        SCRAPE_CACHE[q] = (time.time(), res)
-        # Update LIVE_CACHE so /api/products/<id> and /optimize always works
-        for p in res:
-            LIVE_CACHE[p["id"]] = p
-    return res
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
+FILES = {"/": "index.html", "/app.css": "app.css", "/app.js": "app.js"}
+MAX_BODY = 64 * 1024
+MAX_SHOPS = 8
 
 
-# ── Cart Optimizer ─────────────────────────────────────────────────
+class BadRequest(ValueError):
+    """The visitor sent something that cannot be worked out. The message is shown on the page."""
 
-def optimize_cart(cart_items, budget=None):
-    """Run all DAA algorithms on cart items."""
-    if not cart_items:
-        return {"error": "Cart is empty"}
 
-    import time
-    start = time.time()
+def whole_number(value, what, low, high):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value) or not low <= value <= high:
+        raise BadRequest(f"{what} must be a whole number from {low} to {high}.")
+    return int(value)
 
-    # Step 1: Greedy platform selection
-    greedy = greedy_cheapest_platform(cart_items)
 
-    # Step 2: Group items by platform for TSP
-    platform_assignments = {}
-    for sel in greedy["selections"]:
-        p = sel["platform"]
-        platform_assignments.setdefault(p, [])
-        platform_assignments[p].append(sel["product_id"])
+def read_basket(data):
+    """Checks the visitor's shops and items, and returns clean copies."""
+    if not isinstance(data, dict) or not isinstance(data.get("shops"), dict) or not isinstance(data.get("items"), list):
+        raise BadRequest("Send the shops and the items.")
+    if not 1 <= len(data["shops"]) <= MAX_SHOPS:
+        raise BadRequest(f"Use 1 to {MAX_SHOPS} shops.")
+    if not 1 <= len(data["items"]) <= MAX_ITEMS:
+        raise BadRequest(f"Add 1 to {MAX_ITEMS} items.")
 
-    # Step 3: TSP — optimal platform visit order
-    tsp = optimize_platform_order(platform_assignments, PLATFORM_META)
-
-    # Step 4: MST — delivery network
-    active = [p for p, ids in platform_assignments.items() if ids]
-    mst    = kruskal_mst(active) if active else {"mst_edges": [], "steps": [], "total_weight": 0}
-
-    # Step 5: Fractional knapsack (if budget given)
-    knapsack = None
-    if budget and budget > 0:
-        knapsack = fractional_knapsack(cart_items, budget)
-
-    # Step 6: Sort with Merge Sort
-    sorted_result = merge_sort(cart_items, best_price_key)
-
-    # Step 7: Costs comparison
-    naive_cost = 0
-    for item in cart_items:
-        ap = item["platforms"].get("amazon", {})
-        if ap.get("available"):
-            naive_cost += ap["price"] + ap["deliveryCost"]
-        else:
-            prices = [p["price"] + p["deliveryCost"] for p in item["platforms"].values() if p.get("available")]
-            naive_cost += min(prices) if prices else 0
-
-    optimized_cost = greedy["total_cost"]
-    savings        = naive_cost - optimized_cost
-    savings_pct    = round((savings / naive_cost * 100), 1) if naive_cost else 0
-    exec_ms        = round((time.time() - start) * 1000)
-
-    return {
-        "success": True,
-        "summary": {
-            "item_count":      len(cart_items),
-            "naive_cost":      naive_cost,
-            "optimized_cost":  optimized_cost,
-            "total_savings":   savings,
-            "savings_percent": savings_pct,
-            "platforms_used":  active,
-            "execution_ms":    exec_ms
-        },
-        "algorithms": {
-            "step1_greedy":  greedy,
-            "step2_tsp":     tsp,
-            "step3_mst":     mst,
-            "step4_knapsack": knapsack,
-            "step5_sort": {
-                "algorithm":         "Merge Sort (Divide & Conquer)",
-                "complexity":        "O(n log n)",
-                "total_comparisons": sorted_result["total_comparisons"],
-                "sorted": [
-                    {
-                        "id":   p["id"],
-                        "name": p["name"],
-                        "best_price": min(
-                            (pl["price"] + pl["deliveryCost"])
-                            for pl in p["platforms"].values() if pl.get("available")
-                        )
-                    }
-                    for p in sorted_result["sorted"]
-                ],
-                "steps": sorted_result["steps"]
-            }
-        },
-        "platform_assignments": platform_assignments,
-        "recommended_order": tsp.get("optimal_order", active),
-        "complexity_analysis": {
-            "mergeSort":         "O(n log n) — Divide & Conquer",
-            "greedySelection":   "O(n × P) where P=5 platforms",
-            "fractionalKnapsack":"O(n log n) — Greedy with sorting",
-            "tspHeldKarp":       "O(2^P × P²) — Bitmask DP",
-            "kruskalMST":        "O(E log E) with Union-Find",
-            "overall":           "O(2^P × P²) — TSP dominates for small P"
+    shops = {}
+    for key, shop in data["shops"].items():
+        known = SHOPS.get(key)
+        if not known or not isinstance(shop, dict):
+            raise BadRequest("There is a shop here that this page does not know.")
+        shops[key] = {
+            **known,
+            "fee": whole_number(shop.get("fee"), f"The delivery fee of {known['name']}", 0, 10_000),
+            "free_from": whole_number(shop.get("free_from"), f"The free delivery limit of {known['name']}", 0, 1_000_000),
         }
+
+    items = []
+    for item in data["items"]:
+        if not isinstance(item, dict) or not isinstance(item.get("prices"), dict):
+            raise BadRequest("One of the items is incomplete.")
+        name = re.sub(r"\s+", " ", str(item.get("name") or "")).strip()[:80]
+        if not name:
+            raise BadRequest("Every item needs a name.")
+        prices = {
+            shop: whole_number(price, f"The price of {name} at {shops[shop]['name']}", 1, 10_000_000)
+            for shop, price in item["prices"].items() if shop in shops and price is not None
+        }
+        if not prices:
+            raise BadRequest(f"{name} needs a price in at least one shop.")
+        items.append({"name": name, "want": whole_number(item.get("want", 3), f"The score of {name}", 1, 5), "prices": prices})
+    return shops, items
+
+
+def optimise(data):
+    """Everything the page shows about one basket."""
+    shops, items = read_basket(data)
+    budget = data.get("budget")
+    greedy = bill(items, shops, greedy_split(items, shops))
+    choice, branches = exact_split(items, shops)
+    exact = bill(items, shops, choice)
+
+    cheapest = [{"name": item["name"], "want": item["want"], "price": min(item["prices"].values())} for item in items]
+    ranked = merge_sort(cheapest, key=lambda item: item["price"] / item["want"])
+
+    warehouses = [shops[order["shop"]] for order in exact["orders"]]
+    table = distance_table(warehouses)
+    result = {
+        "best": exact,
+        "greedy": greedy,
+        "single": single_shop(items, shops),
+        "search": {"branches": branches, "combinations": combinations(items)},
+        "ranking": {"items": [item["name"] for item in ranked["items"]], "comparisons": ranked["comparisons"], "merges": ranked["merges"]},
+        "warehouses": [{"name": shop["name"], "city": shop["city"], "lat": shop["lat"], "lon": shop["lon"]} for shop in warehouses],
+        "trip": shortest_round_trip(table),
+        "network": cheapest_network(table),
+        "budget": None,
     }
+    if budget is not None:
+        budget = whole_number(budget, "The budget", 1, 100_000_000)
+        result["budget"] = {"amount": budget, "whole": whole_items(cheapest, budget), "ceiling": fractional_items(cheapest, budget)}
+    return result
 
 
-# ── HTTP Handler ────────────────────────────────────────────────────
+def combinations(items):
+    total = 1
+    for item in items:
+        total *= len(item["prices"])
+    return total
 
-class SSCOHandler(SimpleHTTPRequestHandler):
-    """Custom handler: serves static files + handles /api/* routes."""
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=FRONTEND_DIR, **kwargs)
+class Handler(SimpleHTTPRequestHandler):
+    server_version = "SSCO"
+    sys_version = ""
 
-    def end_headers(self):
-        self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, post-check=0, pre-check=0')
-        self.send_header('Pragma', 'no-cache')
-        self.send_header('Expires', '0')
-        super().end_headers()
-
-    # ── Static files ──────────────────────────────────────────────
-    def _set_cors(self):
-        self.send_header("Access-Control-Allow-Origin",  "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-
-    def do_OPTIONS(self):
-        self.send_response(200)
-        self._set_cors()
-        self.end_headers()
-
-    # ── JSON response helper ────────────────────────────────────
-    def _json(self, data, status=200):
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+    def reply(self, status, body, content_type="application/json; charset=utf-8"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode()
         self.send_response(status)
-        self.send_header("Content-Type",   "application/json; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self._set_cors()
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-cache")
         self.end_headers()
-        self.wfile.write(body)
-
-    # ── Image proxy ──────────────────────────────────────────────
-    def _api_imgproxy(self, query):
-        """Proxy remote images to avoid hotlink/CORS blocks."""
-        import requests as _req
-        raw_url = query.get("url", [""])[0]
-        url = unquote(raw_url)
-        if not url or not url.startswith("http"):
-            self.send_response(400); self.end_headers(); return
-        try:
-            resp = _req.get(
-                url, timeout=8, stream=True,
-                headers={
-                    "User-Agent": (
-                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                        "AppleWebKit/537.36 (KHTML, like Gecko) "
-                        "Chrome/123.0.0.0 Safari/537.36"
-                    ),
-                    "Referer": url.split("/")[0] + "//" + url.split("/")[2] + "/",
-                },
-                verify=False,
-            )
-            if resp.status_code != 200:
-                raise ValueError(f"upstream {resp.status_code}")
-            content_type = resp.headers.get("Content-Type", "image/jpeg")
-            body = resp.content
-            self.send_response(200)
-            self.send_header("Content-Type",   content_type)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control",  "public, max-age=86400")
-            self._set_cors()
-            self.end_headers()
+        if self.command != "HEAD":
             self.wfile.write(body)
-        except Exception as e:
-            print(f"[ImgProxy] Failed: {e}")
-            self.send_response(302)
-            self.send_header("Location", f"https://placehold.co/300x300/f1f5f9/4f46e5?text=No+Image")
-            self.end_headers()
 
-    # ── Read POST body ──────────────────────────────────────────
-    def _read_json_body(self):
-        length = int(self.headers.get("Content-Length", 0))
-        if length:
-            raw = self.rfile.read(length)
-            return json.loads(raw.decode("utf-8"))
-        return {}
-
-    # ── Route: GET /api/products ────────────────────────────────
-    def _api_get_products(self, query):
-        sort_by  = query.get("sort", ["relevance"])[0]
-        platform = query.get("platform", ["amazon"])[0]
-        search   = query.get("search",   [""])[0].lower()
-        category = query.get("category", [""])[0].lower()
-
-        q = search if search else (category if category else "laptop")
-        products = get_cached_or_scrape(q)
-        
-        if not products:
-            products = list(PRODUCTS)
-            if search:
-                filtered = [
-                    p for p in products
-                    if search in p["name"].lower()
-                    or search in p["category"].lower()
-                ]
-                products = filtered if filtered else list(PRODUCTS)[:8]
-            if category:
-                products = [p for p in products if p["category"].lower() == category]
-
-        # Add to session cache so /optimize can find it later
-        for p in products:
-            LIVE_CACHE[p["id"]] = p
-
-        # Merge Sort with chosen comparator
-        key_map = {
-            "price_asc":  (platform_price_key(platform), False),
-            "price_desc": (platform_price_key(platform), True),
-            "rating":     (rating_key,       False),
-            "reviews":    (review_count_key, False),
-            "best_price": (best_price_key,   False),
-            "relevance":  (relevance_key,    False),
-        }
-        key_fn, reverse = key_map.get(sort_by, (relevance_key, False))
-        result = merge_sort(products, key_fn, reverse)
-
-        self._json({
-            "success": True,
-            "count":   len(result["sorted"]),
-            "sorted_by": sort_by,
-            "algorithm": {
-                "name":              "Merge Sort",
-                "type":              "Divide and Conquer",
-                "complexity":        "O(n log n)",
-                "total_comparisons": result["total_comparisons"],
-                "steps":             result["steps"][:5]
-            },
-            "products": result["sorted"]
-        })
-
-    # ── Route: GET /api/products/<id> ───────────────────────────
-    def _api_get_product(self, pid):
-        product = LIVE_CACHE.get(int(pid))
-        if not product:
-            self._json({"error": "Product not found"}, 404)
-        else:
-            self._json({"success": True, "product": product})
-
-    # ── Route: GET /api/categories ──────────────────────────────
-    def _api_get_categories(self):
-        cats = sorted(set(p["category"] for p in PRODUCTS))
-        self._json({"success": True, "categories": cats})
-
-    # ── Route: GET /api/optimize/mst ────────────────────────────
-    def _api_get_mst(self):
-        result = kruskal_mst(list(PLATFORM_META.keys()))
-        self._json(result)
-
-    # ── Route: GET /api/algorithms ──────────────────────────────
-    def _api_get_algorithms(self):
-        self._json({
-            "algorithms": [
-                {
-                    "name": "Merge Sort",
-                    "type": "Divide and Conquer",
-                    "use":  "Sorting products by price, rating, relevance",
-                    "time": "O(n log n)", "space": "O(n)"
-                },
-                {
-                    "name": "Greedy Platform Selection",
-                    "type": "Greedy",
-                    "use":  "Selecting cheapest platform per cart item",
-                    "time": "O(n × P) where P=5", "space": "O(n)"
-                },
-                {
-                    "name": "Fractional Knapsack",
-                    "type": "Greedy",
-                    "use":  "Budget-constrained product selection",
-                    "time": "O(n log n)", "space": "O(n)"
-                },
-                {
-                    "name": "Held-Karp TSP",
-                    "type": "Dynamic Programming",
-                    "use":  "Optimal platform visit ordering",
-                    "time": "O(2^P × P²)", "space": "O(2^P × P)"
-                },
-                {
-                    "name": "Kruskal's MST",
-                    "type": "Graph Algorithm",
-                    "use":  "Minimum cost delivery network",
-                    "time": "O(E log E)", "space": "O(V + E)"
-                }
-            ]
-        })
-
-    # ── Route: GET /api/health ──────────────────────────────────
-    def _api_health(self):
-        self._json({
-            "status":     "OK",
-            "message":    "SSCO Python Backend running",
-            "algorithms": ["Merge Sort", "Greedy", "Fractional Knapsack", "TSP", "Kruskal MST"]
-        })
-
-    # ── POST: /api/optimize ─────────────────────────────────────
-    def _api_post_optimize(self):
-        body          = self._read_json_body()
-        cart_item_ids = body.get("cartItemIds", [])
-        budget        = body.get("budget")
-
-        cart_items = [LIVE_CACHE[int(i)] for i in cart_item_ids if int(i) in LIVE_CACHE]
-        if not cart_items:
-            self._json({"error": "No valid products in cart"}, 400)
-            return
-
-        result = optimize_cart(cart_items, int(budget) if budget else None)
-        self._json(result)
-
-    # ── POST: /api/optimize/greedy ──────────────────────────────
-    def _api_post_greedy(self):
-        body          = self._read_json_body()
-        cart_item_ids = body.get("cartItemIds", [])
-        cart_items    = [LIVE_CACHE[int(i)] for i in cart_item_ids if int(i) in LIVE_CACHE]
-        self._json(greedy_cheapest_platform(cart_items))
-
-    # ── POST: /api/optimize/knapsack ────────────────────────────
-    def _api_post_knapsack(self):
-        body   = self._read_json_body()
-        budget = body.get("budget", 100000)
-        self._json(fractional_knapsack(list(LIVE_CACHE.values()), int(budget)))
-
-    # ── GET routing ─────────────────────────────────────────────
     def do_GET(self):
-        parsed = urlparse(self.path)
-        path   = parsed.path.rstrip("/")
-        query  = parse_qs(parsed.query)
+        path = self.path.split("?")[0]
+        if path in FILES:  # a fixed list, so no other file can be requested
+            name = FILES[path]
+            kind = {"html": "text/html", "css": "text/css", "js": "text/javascript"}[name.rsplit(".", 1)[1]]
+            return self.reply(200, (FRONTEND / name).read_bytes(), f"{kind}; charset=utf-8")
+        if path == "/api/sample":
+            return self.reply(200, {"shops": SHOPS, "items": BASKET})
+        if path in ("/healthz", "/api/health"):
+            return self.reply(200, {"status": "ok"})
+        return self.reply(404, {"error": "Not found."})
 
-        # API routes
-        if path == "/api/health":
-            self._api_health(); return
-        if path == "/api/products":
-            self._api_get_products(query); return
-        if path == "/api/categories":
-            self._api_get_categories(); return
-        if path == "/api/optimize/mst":
-            self._api_get_mst(); return
-        if path == "/api/imgproxy":
-            self._api_imgproxy(query); return
+    do_HEAD = do_GET
 
-        m = re.match(r"^/api/products/(\d+)$", path)
-        if m:
-            self._api_get_product(m.group(1)); return
-
-        # For clean URLs like /products, /cart → serve .html
-        clean_routes = {
-            "":           "/index.html",
-            "/products":  "/products.html",
-            "/cart":      "/cart.html",
-            "/compare":   "/compare.html"
-        }
-        if path in clean_routes:
-            self.path = clean_routes[path]
-            super().do_GET()
-            return
-
-        # Fallback: serve static file
-        super().do_GET()
-
-    # ── POST routing ────────────────────────────────────────────
     def do_POST(self):
-        parsed = urlparse(self.path)
-        path   = parsed.path.rstrip("/")
-
-        if path == "/api/optimize":
-            self._api_post_optimize()
-        elif path == "/api/optimize/greedy":
-            self._api_post_greedy()
-        elif path == "/api/optimize/knapsack":
-            self._api_post_knapsack()
-        else:
-            self._json({"error": "Not found"}, 404)
-
-    # ── Quiet logs ──────────────────────────────────────────────
-    def log_message(self, fmt, *args):
-        # Color output
-        method = args[0] if args else ""
-        code   = args[1] if len(args) > 1 else ""
-        status = str(code)
-        color  = "\033[32m" if status.startswith("2") else "\033[33m" if status.startswith("3") else "\033[31m"
-        reset  = "\033[0m"
-        print(f"  {color}{method}{reset} [{code}]  {self.path[:60]}")
+        if self.path.split("?")[0] != "/api/optimize":
+            return self.reply(404, {"error": "Not found."})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= MAX_BODY:
+                raise BadRequest("The basket is empty or too large.")
+            return self.reply(200, optimise(json.loads(self.rfile.read(length))))
+        except BadRequest as problem:
+            return self.reply(400, {"error": str(problem)})
+        except (ValueError, UnicodeDecodeError):
+            return self.reply(400, {"error": "That is not valid JSON."})
 
 
-# ── Main ────────────────────────────────────────────────────────────
-
-if __name__ == "__main__":
-    PORT   = int(os.environ.get("PORT", 5000))
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), SSCOHandler)
-
-    print(f"  🚀  Running at: http://0.0.0.0:{PORT}")
-
+def main():
+    # Only this computer can open the page, unless HOST says otherwise or the app runs on Render.
+    host = os.environ.get("HOST") or ("0.0.0.0" if os.environ.get("RENDER") else "127.0.0.1")
+    port = int(os.environ.get("PORT", 5000))
+    server = ThreadingHTTPServer((host, port), Handler)
+    print(f"Open http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n\n  ⏹  Server stopped.\n")
-        server.shutdown()
+        pass
+
+
+if __name__ == "__main__":
+    main()
