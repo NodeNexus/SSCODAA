@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Shopping Cart Optimizer</title>
+  <meta name="description" content="Put in what each shop charges and find the cheapest way to split the order, delivery fees included.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffd400' d='M2 6h28v20H2z'/%3E%3Cpath d='M8 11h16v2.5H8zM8 16h10v5H8z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=DM+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="wrap top">
+    <h1>One basket, five shops, the lowest bill</h1>
+    <p>Put in what each shop charges. This works out where to buy each item so that the whole order costs the least, delivery fees included.</p>
+  </header>
+
+  <main class="wrap">
+    <section aria-labelledby="basket-title">
+      <div class="bar">
+        <h2 id="basket-title">The basket</h2>
+        <div class="buttons">
+          <button type="button" id="add">Add an item</button>
+          <button type="button" id="sample">Load the sample</button>
+          <button type="button" id="clear">Empty the basket</button>
+        </div>
+      </div>
+      <div class="scroll" tabindex="0" role="region" aria-labelledby="basket-title">
+        <table>
+          <thead id="shops"></thead>
+          <tbody id="items"></tbody>
+        </table>
+      </div>
+      <p class="note" id="note">Leave a price empty if the shop does not sell the item. The sample prices and fees are made up: type in the ones you see.</p>
+    </section>
+
+    <p class="problem" id="problem" role="alert" hidden></p>
+
+    <div id="result" hidden>
+      <section class="verdict" aria-live="polite">
+        <div class="tag"><span>Cheapest split</span><strong id="total"></strong></div>
+        <ul id="savings"></ul>
+      </section>
+
+      <section aria-labelledby="orders-title">
+        <h2 id="orders-title">What to order where</h2>
+        <div class="receipts" id="receipts"></div>
+      </section>
+
+      <section aria-labelledby="budget-title" class="budget">
+        <div>
+          <h2 id="budget-title">Not enough money for everything?</h2>
+          <p>Give each item a score from 1 (nice to have) to 5 (needed) in the basket, and set a limit. Prices here leave out delivery.</p>
+          <label for="budget">Most you can spend</label>
+          <div class="money"><span>₹</span><input id="budget" type="number" min="1" step="1" inputmode="numeric" placeholder="1500"></div>
+        </div>
+        <div id="budget-result"></div>
+      </section>
+
+      <section aria-labelledby="how-title">
+        <h2 id="how-title">How it was worked out</h2>
+        <div class="how">
+          <article>
+            <h3>Branch and bound</h3>
+            <p id="how-split"></p>
+            <div class="meter" id="meter" aria-hidden="true"><i></i></div>
+          </article>
+          <article>
+            <h3>Merge sort</h3>
+            <p id="how-sort"></p>
+            <ol id="ranking"></ol>
+          </article>
+          <article class="wide">
+            <h3>Two routes between the warehouses</h3>
+            <div class="routes">
+              <figure>
+                <svg id="map" viewBox="0 0 320 320" role="img" aria-label="Map of the warehouses with the round trip and the cheapest network"></svg>
+              </figure>
+              <div>
+                <p id="how-trip"></p>
+                <p id="how-network"></p>
+                <ol class="edges" id="edges"></ol>
+                <p class="note">The cities are examples, and the distances are straight lines.</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="python.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

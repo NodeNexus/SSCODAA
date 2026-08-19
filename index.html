@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart shopping cart by Vaishnav Balpande</title>
+<meta name="description" content="Works out which shop to buy each item from, so that the whole basket costs the least, delivery included.">
+<link rel="canonical" href="https://nodenexus.github.io/SSCODAA/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Smart shopping cart by Vaishnav Balpande">
+<meta property="og:description" content="Works out which shop to buy each item from, so that the whole basket costs the least, delivery included.">
+<meta property="og:url" content="https://nodenexus.github.io/SSCODAA/">
+<meta property="og:image" content="https://nodenexus.github.io/SSCODAA/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400..600&amp;family=Google+Sans+Code:wght@400&amp;display=swap">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top wrap">
+<a class="me" href="https://projectsbyvaish.onrender.com"><img src="favicon.svg" alt="" width="34" height="34"><span>Vaishnav Balpande</span></a>
+<nav aria-label="Main"><a class="pill" href="../NodeNexus/">All projects</a><a class="pill dark" href="https://github.com/NodeNexus/SSCODAA">GitHub</a></nav>
+</header>
+<main id="main">
+<div class="hero wrap"><h1>Smart shopping cart</h1><p class="lead">Works out which shop to buy each item from, so that the whole basket costs the least, delivery included.</p><div class="actions"><a class="pill dark" href="https://sscodaa.onrender.com">Open the live app</a><a class="pill" href="https://github.com/NodeNexus/SSCODAA">See the code</a><a class="pill" href="#build">Run it yourself</a></div></div>
+<section class="wrap demo-app" id="demo" aria-label="Demo"><div class="frame-bar"><p>The page of the project with its own Python code, running in your browser. The sample appears at once. After your first change it loads Python, about 10 MB.</p><a class="pill" href="app/index.html">Open full screen</a></div><iframe class="app-frame" src="app/index.html" title="Smart shopping cart" loading="lazy"></iframe></section>
+<section class="part wrap">
+<div class="side"><h2>What it does</h2></div>
+<div><ul class="lines"><li>Finds the cheapest way to split a basket between up to eight shops, for certain and not just by trying.</li><li>Counts delivery fees and &quot;free from ₹499&quot; limits, which is where taking the cheapest price for every item goes wrong.</li><li>Shows what you would pay with that simple rule, and with everything from one shop.</li><li>Picks the most useful items when the budget is too small for all of them.</li><li>Plans the shortest round trip between the warehouses of the chosen shops.</li></ul></div>
+</section>
+<section class="part wrap" id="build">
+<div class="side"><h2>Run it</h2></div>
+<div><ol class="steps"><li><div><p>Get the code:</p>
+<pre tabindex="0"><code>git clone https://github.com/NodeNexus/SSCODAA.git
+cd SSCODAA
+python backend/server.py</code></pre>
+</div></li><li><div>Open <a href="http://127.0.0.1:5000">http://127.0.0.1:5000</a>. It needs Python 3.10 or newer and nothing else.</div></li></ol></div>
+</section>
+<section class="part wrap">
+<div class="side"><h2>The algorithms</h2></div>
+<div><div class="text"><p>The project began as an assignment in design and analysis of algorithms. Each one is a short file in <code>backend/algorithms</code>.</p></div><div class="panel"><table class="data" role="table"><thead><tr role="row"><th scope="col" role="columnheader">Question</th><th scope="col" role="columnheader">Algorithm</th><th scope="col" role="columnheader">Why this one</th></tr></thead><tbody><tr role="row"><td role="cell">Which shop for which item?</td><td role="cell">Branch and bound</td><td role="cell">exact; skips every branch that cannot beat the best split found so far</td></tr><tr role="row"><td role="cell">How good is the simple rule?</td><td role="cell">Greedy</td><td role="cell">the cheapest price per item, without looking at delivery</td></tr><tr role="row"><td role="cell">What fits the budget?</td><td role="cell">0/1 knapsack</td><td role="cell">exact; the fractional version shows the upper limit</td></tr><tr role="row"><td role="cell">Which item is the best deal?</td><td role="cell">Merge sort</td><td role="cell">price per point of need, with the comparisons counted</td></tr><tr role="row"><td role="cell">How to drive to all warehouses?</td><td role="cell">Shortest round trip and minimum spanning tree</td><td role="cell">both exact, because there are never more than eight</td></tr></tbody></table></div></div>
+</section>
+<section class="part wrap">
+<div class="side"><h2>How it works</h2></div>
+<div><div class="text"><p>The sample basket shows the point. The cheapest price for every item leads to ₹3,018, because every shop adds its delivery. One shop alone costs ₹3,078. The best split costs <strong>₹2,950</strong>.</p></div></div>
+</section>
+<section class="part wrap">
+<div class="side"><h2>Good to know</h2></div>
+<div><ul class="lines"><li>You type in the prices. The page does not collect them from shops, and the prices in the sample are examples.</li><li>The live app sleeps when nobody uses it and takes about half a minute to wake up.</li></ul></div>
+</section>
+<section class="part wrap">
+<div class="side"><h2>Tested</h2></div>
+<div><div class="text"><p>522 tests, most of them compare the exact split with trying out every combination on random baskets.</p></div><pre tabindex="0"><code>pip install -r requirements.txt
+pytest</code></pre></div>
+</section>
+</main>
+<footer class="end wrap">
+<a class="next" href="../MyAainaa/"><span>Next project</span><b>Vastra</b></a>
+<p class="base"><a href="https://projectsbyvaish.onrender.com">Portfolio</a><a href="../NodeNexus/">All projects</a><a href="https://github.com/NodeNexus">GitHub</a></p>
+</footer>
+<script>if (new URLSearchParams(location.search).has('shot')) document.documentElement.classList.add('shot');</script>
+
+</body>
+</html>
