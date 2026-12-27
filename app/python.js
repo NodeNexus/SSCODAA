@@ -16,15 +16,17 @@
   note.style.cssText = 'position:fixed;inset:auto auto 16px 16px;z-index:9;margin:0;padding:12px 18px;background:#111;color:#fff;font:15px/1.4 system-ui,sans-serif;border-radius:8px';
   const say = (text) => { note.textContent = text; if (text) document.body.append(note); else note.remove(); };
 
-  /** Both places have the same Python. The one that is quicker with a small file gets the job, the other one steps in if it fails. */
+  /** Both places have the same Python. The one that is quicker with the first file gets the job, the other one steps in if it fails. */
   async function anyPython() {
     const load = async (indexURL) => (await import(`${indexURL}pyodide.mjs`)).loadPyodide({ indexURL });
+    const over = new AbortController();
     const first = await Promise.any(PLACES.map(async (place) => {
-      const response = await get(`${place}pyodide-lock.json`);
+      const response = await get(`${place}pyodide.asm.mjs`, { signal: over.signal });
       if (!response.ok) throw new Error(`${place}: ${response.status}`);
       await response.arrayBuffer();
       return place;
     }));
+    over.abort();
     return load(first).catch(() => load(PLACES.find((place) => place !== first)));
   }
 
